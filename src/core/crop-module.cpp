@@ -1131,7 +1131,8 @@ void CropModule::step(double vw_MeanAirTemperature, double vw_MaxAirTemperature,
       // sub-daily overclocked loop
       for (int i = 0; i < vc_OcTS_num; ++i) {
         double t = vc_OverclockingTimeStep * double(i);
-        bool is_daytime = (sp.hourlySolarEl.at(i) > 0) ? true : false; // bool is_daytime = ((t >= sp.sunriseH) && (t < sp.sunsetH)) ? true : false;
+        // bool is_daytime = (sp.hourlySolarEl.at(i) > 0) ? true : false; // bool is_daytime = ((t >= sp.sunriseH) && (t < sp.sunsetH)) ? true : false;
+        bool is_daytime = (sp.hourlyExtrarad.at(i) > 0) ? true : false;
         auto [vc_GrossCO2Assimilation_h, vc_GrossCO2AssimilationReference_h, KTkc, LAI_sl_h,
               vc_GrossCO2Assimilation_h_sl, leafT] =
             subdaily_photosynthesis(i, sp, vw_AtmosphericCO2Concentration, parfrac, cscor, parcor);
@@ -1308,7 +1309,7 @@ void CropModule::step(double vw_MeanAirTemperature, double vw_MaxAirTemperature,
           // if (!hourlyAirT.empty()) {auto [_min_it, _max__it] = minmax_element(
           // hourlyAirT.begin(), hourlyAirT.end()); _min_of_hourlyAirT = *_min_it;)} could also work
           vc_ReferenceEvapotranspiration_h = fc_ReferenceEvapotranspiration_h(
-              vw_MinAirTemperature, sp.hourlyRH.at(i), sp.hourlyAirT.at(i),
+              vw_MinAirTemperature - cropPs.__aT__, sp.hourlyRH.at(i), sp.hourlyAirT.at(i),
               sp.hourlyWindSpeed.at(i), // vw_WindSpeed,
               vw_WindSpeedHeight, vw_AtmosphericCO2Concentration, sp.hourlyExtrarad.at(i),
               sp.hourlyExtrarad.at(sunset_minus_3h_idx), sp.hourlyGlobrad.at(i),
@@ -5431,8 +5432,13 @@ double CropModule::fc_ReferenceEvapotranspiration(double vw_MaxAirTemperature,
  *
  * hourly modified version of fc_ReferenceEvapotranspiration(...), based on Penman-Monteith as described by the FAO in Allen et al. 1998
  * 
- * @cite Allen RG, Pereira LS, Raes D, Smith M. (1998) Crop evapotranspiration. Guidelines for computing crop water requirements. FAO Irrigation and Drainage Paper 56, FAO, Roma. https://www.fao.org/4/x0490e/x0490e00.htm
- *
+ * @cite Allen RG, Pereira LS, Raes D, Smith M (1998) Crop evapotranspiration. Guidelines for computing crop water requirements. FAO Irrigation and Drainage Paper 56, FAO, Roma. https://www.fao.org/4/x0490e/x0490e00.htm
+ * @cite Allen RG, Pruitt WO, Wright JL, Howell TA, Ventura F, Snyder R, Itenfisu D, Steduto P, Berengena J, Baselga Yrisarry J, Smith M, Pereira LS, Raes D, Perrier A, Alves I, Walter I & Elliott R (2006).
+ * A recommendation on standardized surface resistance for hourly calculation of reference ETo by the FAO56 Penman-Monteith method.
+ * Agricultural water management, 81(1-2), 1-22. https://doi.org/10.1016/j.agwat.2005.03.007
+ * @cite Pereira LS, Allen RG, Paredes P, López-Urrea R, Raes D, Smith M, Kilic A & Salman M (2025). Crop evapotranspiration – Guidelines for computing crop water requirements. Second edition, revised 2025.
+ * FAO Irrigation and Drainage Paper Revised December 2025, No.56 Rev.1. Rome, FAO. https://doi.org/10.4060/cd6621en
+ * 
  * @ToDo FS: Some papers apparently report systematic overestimation for this hourly equation when
  * compared to the daily one. Check if this also happens here, and if so, which equation is more
  * realistic when compared to real world data (daily or hourly). Potentially also check the
@@ -5441,23 +5447,33 @@ double CropModule::fc_ReferenceEvapotranspiration(double vw_MaxAirTemperature,
  *
  * @param vs_HeightNN Height above sea level
  * @param vw_DewAirTemperature Air dewpoint temperature for the timestep (used for vapour pressure
- * calculation if relative humidity is not available (vw_RelativeHumidity <= 0.0)). If not available,
- * FAO-56 (Allen et al. 1998) suggests assuming Tdew = daily Tmin.
+ * calculation if relative humidity is not available (vw_RelativeHumidity <= 0.0)). If Tdew is not
+ * available, FAO-56 (Allen et al. 1998) suggests assuming Tdew = daily Tmin. Pereira et al. 2025
+ * (FAO-56 revision 1) chapter 2.5.2 state that this assumption holds only for humid climates with
+ * well watered reference conditions. For arid regions, correcting Tdew = daily Tmin - aT (eq2.6)
+ * based on regional climate through the UNEP Aridity Index might be needed (see FAO-56rev1 p40f):
+ * aT = 4-6 °C in Hyper-arid regions (AI<0.05),
+ * aT = 2-3 °C in Arid regions (0.05≤AI<0.20),
+ * aT = 1-2 °C in Semiarid regions (0.20≤AI<0.50),
+ * aT = 0-1 °C in Dry sub-humid regions (0.50≤AI<0.65),
+ * aT = 0 °C in Moist sub-humid and humid regions (0.65≤AI)
  * @param vw_RelativeHumidity_h Relative humidity [0...1]
  * @param vw_MeanAirTemperature_h Mean air temperature of the timestep
  * @param vw_WindSpeed_h Speed of wind for the timestep [m s-1]
  * @param vw_WindSpeedHeight Height in which the wind speed has been measured
  * @param vw_AtmosphericCO2Concentration CO2 concentration in the athmosphere (needed for
  * photosynthesis)
- * @param vc_ExtraterrestrialRadiation_h Extraterrestrial radiation for the hour
+ * @param vc_ExtraterrestrialRadiation_h Extraterrestrial radiation for the hour [MJ m-2 step-1]
  * (hourlyExtrarad.at(i))
  * @param vc_ExtraterrestrialRadiation_3h_b4_sunseth Extraterrestrial radiation for time period
  * roughly 2-3 hours before sunset (hourlyExtrarad.at(sunsetH-3)
- * @param vc_GlobalRadiation_h Global radiation for the timestep (hourlyGlobrad.at(i))
+ * @param vc_GlobalRadiation_h Global radiation for the timestep [MJ m-2 step-1]
+ * (hourlyGlobrad.at(i))
  * @param vc_GlobalRadiation_3h_b4_sunseth Global radiation for time period roughly 2-3 hours before
  * sunset (hourlyGlobrad.at(sunsetH-3)
  * @param vc_GrossPhotosynthesisReference_mol_h under well watered conditions [mol m-2 s-1]
- * @param is_daytime [true/false]
+ * @param is_daytime [true/false], should be consistent with radiation (e.g. based on
+ * vc_ExtraterrestrialRadiation_h)
  * @param calc_soilHeatflux [true/false] Default is true.
  *                          (For daily calculations however, the soil heat flux is often neglected -
  * so for comparisons, it might be useful to be able to switch it off.)
@@ -5473,6 +5489,8 @@ double CropModule::fc_ReferenceEvapotranspiration_h(
     double vc_ExtraterrestrialRadiation_h, double vc_ExtraterrestrialRadiation_3h_b4_sunseth,
     double vc_GlobalRadiation_h, double vc_GlobalRadiation_3h_b4_sunseth,
     double vc_GrossPhotosynthesisReference_mol_h, bool is_daytime, bool calc_soilHeatflux) {
+  assert(vw_WindSpeed_h >= 0.0);
+  assert(vw_WindSpeedHeight > 0.1);
   double vc_AtmosphericPressure; //[kPA]      // FS: depends on vs_HeightNN, which is const over
                                  //time; calculation moved towards the start of CropModule, after
                                  //vs_HeightNN is read in
@@ -5508,8 +5526,8 @@ double CropModule::fc_ReferenceEvapotranspiration_h(
 
   // Calculation of psychrometer constant - Luchtfeuchtigkeit
   vc_PsycrometerConstant =
-      0.000665 * vc_AtmosphericPressure; // FS: this actually does not need to be calculated each
-                                         // day or hour, if it only depends on vs_HeightNN anyways
+      0.000665 * vc_AtmosphericPressure; // FS: possible optimization: this actually does not
+        // need to be calculated each day or hour, if it only depends on vs_HeightNN anyways
 
   // Calculation of the saturated water vapour pressure
   vc_SaturatedVapourPressure_h = 0.6108 * cr::exp((17.27 * vw_MeanAirTemperature_h) /
@@ -5517,7 +5535,8 @@ double CropModule::fc_ReferenceEvapotranspiration_h(
 
   // Calculation of the water vapour pressure
   if (vw_RelativeHumidity_h <= 0.0) {
-    // Assuming Tdew = Tmin as suggested in FAO56 Allen et al. 1998
+    // using supplied Tdew or assuming Tdew = Tmin as suggested in FAO56 Allen et al. 1998 has
+    // already been applied upstream
     double vc_SaturatedVapourPressureDew =
         0.6108 * cr::exp((17.27 * vw_DewAirTemperature) / (237.3 + vw_DewAirTemperature)); // (eq.14)
     vc_VapourPressure_h = vc_SaturatedVapourPressureDew;
@@ -5536,18 +5555,19 @@ double CropModule::fc_ReferenceEvapotranspiration_h(
       ((vw_MeanAirTemperature_h + 237.3) * (vw_MeanAirTemperature_h + 237.3));
 
   // Calculation of wind speed in 2m height
-  vc_WindSpeed_h_2m = max(0.5, vw_WindSpeed_h * (4.87 / (cr::log(67.8 * vw_WindSpeedHeight - 5.42))));
-  // 0.5 minimum allowed windspeed for Penman-Monteith-Method FAO
+  vc_WindSpeed_h_2m = vw_WindSpeed_h * (4.87 / (cr::log(67.8 * vw_WindSpeedHeight - 5.42)));
+  // double vc_WindSpeed_h_2m_bound = max(0.5, vc_WindSpeed_h_2m);
+  // 0.5 minimum allowed windspeed for Penman-Monteith-Method FAO  //FS: Source? Is this also true for hourly?
 
-  // Calculation of the aerodynamic resistance
-  vc_AerodynamicResistance_h =
-      208.0 / vc_WindSpeed_h_2m; // FS: 208.0 is the param assumed by FAO-56 for the reference crop!
+  // // Calculation of the aerodynamic resistance
+  // vc_AerodynamicResistance_h = 208.0 / 
+  //    vc_WindSpeed_h_2m_bound; // FS: 208.0 is the param assumed by FAO-56 for the reference crop!
 
   double MaxStomataResistance =
       288.0; // 999999.9; // [s m-1]  // FS: MONICA default 999999.9 leads to unrealistic base
              // resistance at night for the hourly version -> use 288.0 = 200.0 * 1.44, since 200
              // was as suggested for nighttime bulk surface resistance by Allen et al. (2006)
-             // [https://doi.org/10.1016/j.agwat.2005.03.007]
+             // (https://doi.org/10.1016/j.agwat.2005.03.007) and FAO-56rev1 (Pereira et al. 2025)
   if (vc_GrossPhotosynthesisReference_mol_h <= 0.0) {
     vc_StomataResistance_h = MaxStomataResistance;
   } else {
@@ -5593,14 +5613,18 @@ double CropModule::fc_ReferenceEvapotranspiration_h(
   // vc_SurfaceResistance_h = is_daytime ? 50 : 200;    // FS: Regarding the use of a fixed surface
   //     resistance value for hourly time steps, it seems to be better to differentiate
   //     between daytime (50 [s m-1]) and nighttime (200 [s m-1]) resistances according to Allen et
-  //     al. 2006 (https://doi.org/10.1016/j.agwat.2005.03.007). However, due to the
-  //     vc_GrossPhotosynthesisReference_mol_h dependency implemented in the calculation of
-  //     vc_StomataResistance, different day and nighttime dynamics should already be present in the
-  //     hourly MONICA-style approach here.
+  //     al. 2006 and by Pereira et al. 2025 (FAO-56 revision1) chapter 2.4.1 p29.
+  //     However, due to the vc_GrossPhotosynthesisReference_mol_h dependency implemented in the
+  //     calculation of vc_StomataResistance, different day and nighttime dynamics should already
+  //     be present in the hourly MONICA-style approach here.
   // vc_SurfaceResistance_h = is_daytime ? vc_SurfaceResistance_h : 200;  // FS: Should
   // vc_SurfaceResistance_h at night really approach 999999.9 / 1.44, or rather stop at 200.0?
   //     In the original daily version, vc_StomataResistance of 999999.9 was only reached in case of
   //     no photosynthesis for the whole day (incl. day- & nighttime)!
+
+  // vc_SurfaceResistance_h / vc_AerodynamicResistance_h
+  // not explicitly calculating vc_AerodynamicResistance_h avoids zero division and bounding issues
+  double resistanceRatio = (vc_SurfaceResistance_h * vc_WindSpeed_h_2m) / 208.0;
 
   // vw_NetRadiation_h = vc_GlobalRadiation_h * (1.0 - pc_ReferenceAlbedo); // [MJ m-2]
 
@@ -5610,18 +5634,16 @@ double CropModule::fc_ReferenceEvapotranspiration_h(
 
   double vc_RelativeShortwaveRadiation_h;
   if ((is_daytime) && (vc_ClearSkyShortwaveRadiation_h > 0.0)) {
-    vc_RelativeShortwaveRadiation_h =
-        vc_GlobalRadiation_h /
-        vc_ClearSkyShortwaveRadiation_h; // FS: Global radiation is used for cloud cover estimation
-                                         // here (needed for longwave term in net radiation in
-                                         // reference ET calculations). In an Agri-PV context,
-                                         // should the reference ET be calculated with full or with
-                                         // Agri-PV reduced global radiation?
-                                         // @ToDo FS: Probably keep full (non-shaded) global
-                                         // radiation also with Agri-PV, since the PV should not
-                                         // affect longwave radiation through cloud cover (it might
-                                         // affect it in other ways though, which should be
-                                         // conceptionally separated from cloud cover).
+    // keep between 0.33 (total cloud cover) and 1.0,
+    // see https://www.fao.org/4/x0490e/x0490e07.htm#radiation (FAO-56)
+    vc_RelativeShortwaveRadiation_h = bound(
+      0.33, vc_GlobalRadiation_h / vc_ClearSkyShortwaveRadiation_h, 1.0);
+      // FS: Global radiation is used for cloud cover estimation  here (needed for longwave term in
+      //     net radiation in reference ET calculations). In an Agri-PV context, should the
+      //     reference ET be calculated with full or with Agri-PV reduced global radiation?
+      // @ToDo FS: Probably keep full (non-shaded) global  radiation also with Agri-PV, since the PV
+      //           should not affect longwave radiation through cloud cover (it might affect it in
+      //           other ways though, which should be kept conceptionally separate from cloud cover).
   } else { // night time fallback: use time period 2-3 hours before sunset
     vc_ClearSkyShortwaveRadiation_h =
         (0.75 + 0.00002 * vs_HeightNN) * vc_ExtraterrestrialRadiation_3h_b4_sunseth;
@@ -5669,10 +5691,10 @@ double CropModule::fc_ReferenceEvapotranspiration_h(
        (vc_PsycrometerConstant *
         (37.0 * vc_OverclockingTimeStep /
          (vw_MeanAirTemperature_h + 273.0)) * // 900.0 / 24.0 = 37.5, but FAO-56 hourly uses 37.0
-        vc_WindSpeed_h_2m *
+        vc_WindSpeed_h_2m *  // vc_WindSpeed_h_2m_bound
         vc_SaturationDeficit)) /
       (vc_SaturatedVapourPressureSlope_h +
-       vc_PsycrometerConstant * (1.0 + (vc_SurfaceResistance_h / vc_AerodynamicResistance_h)));
+       vc_PsycrometerConstant * (1.0 + resistanceRatio));
 
   if (vc_ReferenceEvapotranspiration_h < 0.0) {
     vc_ReferenceEvapotranspiration_h = 0.0;

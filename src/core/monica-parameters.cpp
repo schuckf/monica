@@ -1640,6 +1640,7 @@ Errors CropModuleParameters::merge(json11::Json j) {
   if (!j["__hourly_in_data__"].is_null()) {
     __hourly_in_data__ = j["__hourly_in_data__"].object_items();
   }
+  set_double_value(__aT__, j, "__aT__");
   set_double_value(__longitude__, j, "__longitude__");
   set_double_value(__UTC_offset__, j, "__UTC_offset__");
   set_bool_value(__enable_leaf_temperature__, j, "__enable_leaf_temperature__");
@@ -1691,6 +1692,7 @@ json11::Json CropModuleParameters::to_json() const {
     {"__enable_hourly_outputs__", __enable_hourly_outputs__},
     {"__hourly_outputs_fname__", __hourly_outputs_fname__},
     {"__hourly_in_data__", __hourly_in_data__},
+    {"__aT__", __aT__},
     {"__longitude__", __longitude__},
     {"__UTC_offset__", __UTC_offset__},
     {"__enable_leaf_temperature__", __enable_leaf_temperature__},
