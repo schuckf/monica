@@ -757,7 +757,10 @@ struct DLL_API CropModuleParameters : public Tools::Json11Serializable {
   double __longitude__{ 0.0 };                    //FS: longitude required for hourly solar position calculations using real world time (required e.g. for consistency if real world hourly data is read in)
   double __UTC_offset__{ 0.0 };                   //FS: UTC offset required for hourly solar position calculations using real world time (required e.g. for consistency if real world hourly data is read in)
   bool __enable_leaf_temperature__{ false };      //FS: leaf temperature model (used in hourly photosynthesis code)
-  
+  double __parfrac_dif__{ 0.45 };                 //FS: PAR fraction for diffuse radiation (NOT to be confused with "white sky" fAPAR); can be adjusted via crop.json, e.g. for application in the Agroforestry or wavelength selective Agri-PV context
+  double __parfrac_dir__{ 0.45 };                 //FS: PAR fraction for direct radiation (NOT to be confused with "black sky" fAPAR); can be adjusted via crop.json, e.g. for application in the Agroforestry or wavelength selective Agri-PV context
+                                                  //    (combined) PAR fraction is often assumed to be in the range of 0.45 to 0.5 (0.48 according to BF5 Sunshine Sensor manual)
+                                                  //    parfrac = fd*__parfrac_dif__ + (1-fd)*__parfrac_dir__ with fd=fraction diffuse
   bool __enable_T_response_leaf_expansion__{ false };
   bool __disable_daily_root_biomass_to_soil__{ false };
   bool __enable_vernalisation_factor_fix__{ false };

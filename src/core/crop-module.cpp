@@ -1080,8 +1080,6 @@ void CropModule::step(double vw_MeanAirTemperature, double vw_MaxAirTemperature,
     // hourly overclocked canopy photosynthesis
 #pragma region hourly overclocked
     if (cropPs.__enable_hourly_photosynthesis__ == 1) {
-
-      const double parfrac = 0.45;
       const hPhoto::unit out_unit = hPhoto::unit::Jpm2ph; // hPhoto::unit::MJpm2ps;
       bool cscor = true;  // circumsolar correction for fraction diffuse
       bool parcor = true; // PAR wavelenghts correction for fraction diffuse
@@ -1135,7 +1133,7 @@ void CropModule::step(double vw_MeanAirTemperature, double vw_MaxAirTemperature,
         bool is_daytime = (sp.hourlyExtrarad.at(i) > 0) ? true : false;
         auto [vc_GrossCO2Assimilation_h, vc_GrossCO2AssimilationReference_h, KTkc, LAI_sl_h,
               vc_GrossCO2Assimilation_h_sl, leafT] =
-            subdaily_photosynthesis(i, sp, vw_AtmosphericCO2Concentration, parfrac, cscor, parcor);
+            subdaily_photosynthesis(i, sp, vw_AtmosphericCO2Concentration, cscor, parcor);
 
         hourly_KTkc_day[i] = KTkc;
 
@@ -3421,7 +3419,6 @@ void CropModule::fc_CropPhotosynthesis(double vw_MeanAirTemperature, double vw_M
     if (cropPs.__enable_hourly_photosynthesis__ ==
         2) { // this only takes hourly (solar) radiation into account, and neglects sub-daily
              // effects on stressors, water balance, etc.
-      const double parfrac = 0.45;
       const hPhoto::unit out_unit = hPhoto::unit::Jpm2ph; // hPhoto::unit::MJpm2ps;
       bool cscor = true;  // circumsolar correction for fraction diffuse
       bool parcor = true; // PAR wavelenghts correction for fraction diffuse
@@ -3443,7 +3440,7 @@ void CropModule::fc_CropPhotosynthesis(double vw_MeanAirTemperature, double vw_M
         double t = vc_OverclockingTimeStep * double(i);
         auto [vc_GrossCO2Assimilation_h, vc_GrossCO2AssimilationReference_h, KTkc, LAI_sl_h,
               vc_GrossCO2Assimilation_h_sl, leafT] =
-            subdaily_photosynthesis(i, sp, vw_AtmosphericCO2Concentration, parfrac, cscor, parcor);
+            subdaily_photosynthesis(i, sp, vw_AtmosphericCO2Concentration, cscor, parcor);
         dailyGP += vc_GrossCO2Assimilation_h * vc_OverclockingTimeStep;
         dailyGPRef += vc_GrossCO2AssimilationReference_h * vc_OverclockingTimeStep;
 
@@ -4135,8 +4132,6 @@ CropModule::fc_CropGrossPhotosynthesis_h(double inst_diff_rad, double inst_dir_r
  * @param i                              sub-daily time step number
  * @param sd                             sub-daily data struct
  * @param vw_AtmosphericCO2Concentration
- * @param parfrac                        photosynthetically active fraction of the light spectrum.
- * 0.5 according to Spitters 1986; 0.48 according to BF5 Sunshine sensor manual? Default is 0.45.
  * @param cscor                          circumsolar correction. Default is true (active).
  * @param parcor                         PAR wavelength correction. Default is true (active).
  * @return CropModule::GP_results
@@ -4144,8 +4139,7 @@ CropModule::fc_CropGrossPhotosynthesis_h(double inst_diff_rad, double inst_dir_r
 CropModule::GP_results CropModule::subdaily_photosynthesis(size_t i,
                                                            const CropModule::subdaily_data &sd,
                                                            double vw_AtmosphericCO2Concentration,
-                                                           double parfrac, bool cscor,
-                                                           bool parcor) {
+                                                           bool cscor, bool parcor) {
   const hPhoto::unit out_unit = hPhoto::unit::Jpm2ph;
   double leafT;
 
@@ -4179,17 +4173,18 @@ CropModule::GP_results CropModule::subdaily_photosynthesis(size_t i,
         ;
         // throw runtime_error("Global radiation exceeding Extraterrestrial radiation!");
       }
-      double pf = 1.0;
+      const double pf = 1.0; // parfrac is applied further down the line via cropPs.__parfrac_dif__ and cropPs.__parfrac_dir__
       auto in_rad = hPhoto::PAR_radiation(
           sd.hourlyGlobrad.at(i), extra_rad, sd.hourlySolarEl.at(i), cscor, parcor,
           pf, out_unit); // moved PAR calculation after canopy temperature calculation, since
-                         // energy balance is affected by total radiation!
+                              // energy balance is affected by total radiation!
       inst_diff_rad = in_rad.diffuse; // (unit ground area)
       inst_dir_rad = in_rad.direct;   // (unit ground area)
       // cerr << abs(inst_diff_rad + inst_dir_rad
       //   - hPhoto::convert_MJpm2ph_to_unit(sd.hourlyGlobrad.at(i) * pf, out_unit)) << endl;
       assert(abs(inst_diff_rad + inst_dir_rad
         - hPhoto::convert_MJpm2ph_to_unit(sd.hourlyGlobrad.at(i) * pf, out_unit)) < 1e-2);
+      // double parfrac = in_rad.diffuse_fraction * cropPs.__parfrac_dif__ + (1.0 - in_rad.diffuse_fraction) * cropPs.__parfrac_dir__;
     }
   }
 
@@ -4215,10 +4210,11 @@ CropModule::GP_results CropModule::subdaily_photosynthesis(size_t i,
 
   // gross photosynthesis
   // [J m-2 h-1 (or per vc_OverclockingTimeStep h)] -> [J m-2 s-1] PAR
-  inst_diff_rad *= parfrac;
-  inst_dir_rad *= parfrac;
-  inst_diff_rad /= (3600 * vc_OverclockingTimeStep);
-  inst_dir_rad /= (3600 * vc_OverclockingTimeStep);
+  inst_diff_rad *= cropPs.__parfrac_dif__;  // PAR fraction (diffuse component) is applied here
+  inst_dir_rad *= cropPs.__parfrac_dir__;   // PAR fraction (direct component) is applied here
+  double tscal = 1.0 / (3600 * vc_OverclockingTimeStep);
+  inst_diff_rad *= tscal;
+  inst_dir_rad *= tscal;
   auto [vc_GrossCO2Assimilation_h, vc_GrossCO2AssimilationReference_h, KTkc, LAI_sl_h,
         vc_GrossCO2Assimilation_sl_h, _] =
       fc_CropGrossPhotosynthesis_h(inst_diff_rad, inst_dir_rad, sd.hourlySolarEl.at(i), leafT,

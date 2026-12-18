@@ -74,7 +74,7 @@ double convert_unit_to_MJpm2ph(double value, hPhoto::unit in_unit);
 
 
 /**
- * @brief estimate fraction of diffuse radiation (daily)
+ * @brief estimate fraction of diffuse radiation (daily); (intended for top of canopy radiation)
  * (requires daily inputs!)
  * 
  * Source: Spitters et al. 1986; original source seems to be de Jong 1980, p.79 (according to Spitters et al. 1986).
@@ -93,7 +93,7 @@ double diffuse_fraction_daily_f(double globrad, double extra_terr_rad, double so
 
 
 /**
- * @brief estimate fraction of diffuse radiation (hourly)
+ * @brief estimate fraction of diffuse radiation (hourly); (intended for top of canopy radiation)
  * (requires hourly inputs!)
  * 
  * Source: Spitters et al. 1986; original source seems to be de Jong 1980, p.55 (according to Spitters et al. 1986).
@@ -114,7 +114,7 @@ double diffuse_fraction_daily_f(double globrad, double extra_terr_rad, double so
 double diffuse_fraction_hourly_f(double globrad, double extra_terr_rad, double solar_elev);
 
 /**
- * @brief Circumsolar correction
+ * @brief Circumsolar correction (intended for top of canopy radiation)
  * 
  * Diffuse irradiance can only be assumed to be isotropic for uniform overcast sky conditions. For clear-sky conditions,
  * however, there usually is an anisotropy with higher intensity in the direction of the sun is caused by forward-scattering.
@@ -136,12 +136,12 @@ double diffuse_fraction_cscor(double diffuse_fraction, double solar_elevation);
 
 
 /**
- * @brief Wavelength adjustments for PAR region
+ * @brief Wavelength adjustments for PAR region (intended for top of canopy radiation)
  * 
  * When considering global radiation for crop modeling purposes, usually a broad wavelength spectrum (UV or UV-A, VIS, NIR, SWIR up to IR-B)
- * is used as input data. However, only the region around 400-700 nm are photosynthetically active radiation (PAR). However, depending on
- * sky conditions, the effects of scattering processes in the atmosphere can affect diffuse fraction in these wavebands to a different extent
- * than total global wavelength spectrum ( leading to a increased diffuse fraction in the PAR region, especially for clear-sky conditions).
+ * is used as input data. However, only the region around 400-700 nm are photosynthetically active radiation (PAR). Depending on sky
+ * conditions , the effects of scattering processes in the atmosphere can affect diffuse fraction in these wavebands to a different extent
+ * than total global wavelength spectrum (leading to a increased diffuse fraction in the PAR region, especially for clear-sky conditions).
  * 
  * See eq. 10 in Spitters et al. 1986
  * @cite Spitters CJT, Toussaint HAJM & Goudriaan J (1986). Separating the diffuse and direct component of global radiation and its implications for modeling canopy photosynthesis. Part I. Components of incoming radiation. Agricultural and Forest Meteorology, 38(1-3), 217-229. https://doi.org/10.1016/0168-1923(86)90060-2
@@ -157,8 +157,9 @@ double diffuse_fraction_parcor(double diffuse_fraction);
 
 
 struct PAR_radiation_result {
-       double direct;       // direct irradiance [μmol m-2 s-1 PAR] (unit ground area)
-       double diffuse;      // diffuse irradiance [μmol m-2 s-1 PAR] (unit ground area)
+       double direct;           // direct irradiance [μmol m-2 s-1 PAR] (unit ground area)
+       double diffuse;          // diffuse irradiance [μmol m-2 s-1 PAR] (unit ground area)
+       double diffuse_fraction; // fraction diffuse (=diffuse/total)
 };
 /**
  * @brief PAR radiation estimation (top of canopy direct and diffuse)
@@ -176,7 +177,7 @@ struct PAR_radiation_result {
  * @param solar_el       solar elevation angle [rad]
  * @param cscor          circumsolar correction. Default is true (active).
  * @param parcor         PAR wavelength correction. Default is true (active).
- * @param parfrac        photosynthetically active fraction of the light spectrum. 0.5 according to Spitters 1986; 0.48 according to BF5 Sunshine sensor manual? Default is 0.45.
+ * @param parfrac        photosynthetically active fraction of the light spectrum (NOT to be confused with fAPAR!). 0.5 according to Spitters 1986; 0.48 according to BF5 Sunshine sensor manual? Default is 0.45.
  * @param out_unit       output unit (supported units: MJpm2ps, Jpm2ps, Wpm2ps, umolpm2ps). Default is hPhoto::unit::MJpm2ps.
  * @return hPhoto::PAR_radiation_result direct [out_unit PAR], diffuse [out_unit PAR]
  * 

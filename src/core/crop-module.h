@@ -218,7 +218,7 @@ public:
                                           double vw_AtmosphericCO2Concentration); // ,
                                           // double vw_AtmosphericO3Concentration);
 
-  GP_results subdaily_photosynthesis(size_t i, const CropModule::subdaily_data &sd, double vw_AtmosphericCO2Concentration, double parfrac, bool cscor, bool parcor);
+  GP_results subdaily_photosynthesis(size_t i, const CropModule::subdaily_data &sd, double vw_AtmosphericCO2Concentration, bool cscor, bool parcor);
 
   void fc_CropPhotosynthesis(double vw_MeanAirTemperature,
                              double vw_MaxAirTemperature,

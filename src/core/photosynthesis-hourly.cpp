@@ -145,6 +145,7 @@ hPhoto::PAR_radiation_result hPhoto::PAR_radiation(double global_rad, double ext
   if (global_rad < eps) {
     result.diffuse = 0.;
     result.direct = 0.;
+    result.diffuse_fraction = 1.;
     return result;
   }
 
@@ -181,6 +182,7 @@ hPhoto::PAR_radiation_result hPhoto::PAR_radiation(double global_rad, double ext
 
   result.diffuse = convert_MJpm2ph_to_unit(hourly_diffuse_rad, out_unit);
   result.direct = convert_MJpm2ph_to_unit(hourly_direct_rad, out_unit);
+  result.diffuse_fraction = diffuse_fraction;
   return result;
 }
 
